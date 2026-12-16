@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>固定費管理アプリ | KoteiHi</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js for Donut Chart -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts: Noto Sans JP -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans JP"', 'sans-serif'],
+                    },
+                    colors: {
+                        primary: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans min-h-screen flex flex-col">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Custom Confirmation Modal -->
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 transform transition-all">
+            <div class="flex items-center gap-3 text-amber-600 mb-3">
+                <i class="fa-solid fa-triangle-exclamation text-2xl"></i>
+                <h3 id="confirm-title" class="text-lg font-bold text-slate-900">確認</h3>
+            </div>
+            <p id="confirm-message" class="text-slate-600 text-sm mb-6 leading-relaxed">本当に実行しますか？</p>
+            <div class="flex justify-end gap-3">
+                <button id="confirm-cancel" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">
+                    キャンセル
+                </button>
+                <button id="confirm-ok" class="px-4 py-2 rounded-xl text-sm font-medium bg-red-600 text-white hover:bg-red-700 shadow-sm transition-colors">
+                    実行する
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-primary-600 text-white flex items-center justify-center shadow-sm">
+                    <i class="fa-solid fa-wallet text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight text-slate-900 leading-none">固定費マネージャー</h1>
+                    <p class="text-[11px] text-slate-500 mt-0.5">毎月の支出をスマートに可視化</p>
+                </div>
+            </div>
+
+            <!-- Data Management Actions -->
+            <div class="flex items-center gap-2">
+                <button onclick="loadSampleData()" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors" title="サンプルデータを追加">
+                    <i class="fa-solid fa-wand-magic-sparkles text-primary-600"></i>
+                    <span>サンプル投入</span>
+                </button>
+                <div class="relative inline-block text-left">
+                    <button id="data-menu-btn" onclick="toggleDataMenu()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors">
+                        <i class="fa-solid fa-database text-slate-500"></i>
+                        <span>データ管理</span>
+                        <i class="fa-solid fa-chevron-down text-[10px] text-slate-400"></i>
+                    </button>
+                    <!-- Dropdown Menu -->
+                    <div id="data-menu" class="hidden origin-top-right absolute right-0 mt-2 w-48 rounded-xl shadow-lg bg-white ring-1 ring-black ring-opacity-5 divide-y divide-slate-100 z-40">
+                        <div class="py-1">
+                            <button onclick="loadSampleData(); toggleDataMenu();" class="sm:hidden w-full text-left px-4 py-2.5 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2">
+                                <i class="fa-solid fa-wand-magic-sparkles text-primary-600 w-4"></i> サンプルデータ投入
+                            </button>
+                            <button onclick="exportCSV(); toggleDataMenu();" class="w-full text-left px-4 py-2.5 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2">
+                                <i class="fa-solid fa-file-export text-emerald-600 w-4"></i> CSVエクスポート
+                            </button>
+                            <label class="w-full text-left px-4 py-2.5 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer">
+                                <i class="fa-solid fa-file-import text-blue-600 w-4"></i> CSVインポート
+                                <input type="file" id="csv-file-input" accept=".csv" class="hidden" onchange="importCSV(event); toggleDataMenu();">
+                            </label>
+                        </div>
+                        <div class="py-1">
+                            <button onclick="confirmResetAll(); toggleDataMenu();" class="w-full text-left px-4 py-2.5 text-xs text-red-600 hover:bg-red-50 flex items-center gap-2">
+                                <i class="fa-solid fa-trash-can w-4"></i> 全データリセット
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        
+        <!-- Top Summary & Chart Section -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-8">
+            
+            <!-- Left: KPI Cards & Category Breakdown Bars (7 cols on lg) -->
+            <div class="lg:col-span-7 flex flex-col gap-6">
+                <!-- KPI Cards -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <!-- Monthly Total -->
+                    <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex flex-col justify-between relative overflow-hidden">
+                        <div class="absolute right-0 top-0 w-24 h-24 bg-primary-50 rounded-bl-full -mr-4 -mt-4 pointer-events-none"></div>
+                        <div class="flex items-center justify-between mb-2 relative">
+                            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">月額固定費 合計</span>
+                            <span class="w-8 h-8 rounded-lg bg-primary-100 text-primary-600 flex items-center justify-center text-sm">
+                                <i class="fa-solid fa-calendar-day"></i>
+                            </span>
+                        </div>
+                        <div class="relative">
+                            <div class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight" id="monthly-total">¥0</div>
+                            <p class="text-xs text-slate-500 mt-1">登録項目数: <span id="item-count" class="font-semibold text-slate-700">0</span> 件</p>
+                        </div>
+                    </div>
+
+                    <!-- Yearly Total -->
+                    <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex flex-col justify-between relative overflow-hidden">
+                        <div class="absolute right-0 top-0 w-24 h-24 bg-emerald-50 rounded-bl-full -mr-4 -mt-4 pointer-events-none"></div>
+                        <div class="flex items-center justify-between mb-2 relative">
+                            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">年間換算 合計</span>
+                            <span class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-600 flex items-center justify-center text-sm">
+                                <i class="fa-solid fa-calendar-check"></i>
+                            </span>
+                        </div>
+                        <div class="relative">
+                            <div class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight" id="yearly-total">¥0</div>
+                            <p class="text-xs text-slate-500 mt-1">1日あたり約 <span id="daily-average" class="font-semibold text-slate-700">¥0</span></p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Category Progress Bars -->
+                <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex-grow">
+                    <h2 class="text-sm font-bold text-slate-800 mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-bars-progress text-primary-600"></i>
+                        <span>カテゴリ別 構成比率</span>
+                    </h2>
+                    <div id="category-bars-container" class="space-y-3.5">
+                        <!-- Dynamically populated progress bars -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Donut Chart (5 cols on lg) -->
+            <div class="lg:col-span-5 bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex flex-col">
+                <h2 class="text-sm font-bold text-slate-800 mb-2 flex items-center gap-2">
+                    <i class="fa-solid fa-chart-pie text-primary-600"></i>
+                    <span>支出内訳チャート</span>
+                </h2>
+                <div class="flex-grow flex items-center justify-center relative min-h-[240px] py-2">
+                    <canvas id="expense-chart"></canvas>
+                    <div id="chart-empty-state" class="hidden absolute inset-0 flex flex-col items-center justify-center text-slate-400">
+                        <i class="fa-regular fa-chart-bar text-3xl mb-2"></i>
+                        <p class="text-xs">データがありません</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Grid: Form (Left) & List (Right) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            
+            <!-- Registration / Edit Form (4 cols on lg) -->
+            <div class="lg:col-span-4 bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/80 shadow-sm lg:sticky lg:top-24">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 id="form-title" class="text-base font-bold text-slate-900 flex items-center gap-2">
+                        <i class="fa-solid fa-circle-plus text-primary-600"></i>
+                        <span>固定費を登録</span>
+                    </h2>
+                    <button id="cancel-edit-btn" onclick="resetForm()" class="hidden text-xs text-slate-500 hover:text-slate-800 underline">
+                        編集をキャンセル
+                    </button>
+                </div>
+
+                <form id="expense-form" onsubmit="handleFormSubmit(event)" class="space-y-4">
+                    <input type="hidden" id="edit-id" value="">
+
+                    <!-- Item Name -->
+                    <div>
+                        <label for="item-name" class="block text-xs font-bold text-slate-700 mb-1">
+                            項目名 <span class="text-red-500">*</span>
+                        </label>
+                        <input type="text" id="item-name" required placeholder="例: 家賃、電気代、Netflix"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-shadow">
+                    </div>
+
+                    <!-- Amount & Payment Day -->
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label for="item-amount" class="block text-xs font-bold text-slate-700 mb-1">
+                                金額 (円) <span class="text-red-500">*</span>
+                            </label>
+                            <div class="relative">
+                                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">¥</span>
+                                <input type="number" id="item-amount" required min="1" step="1" placeholder="10000"
+                                    class="w-full pl-7 pr-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-shadow">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label for="item-day" class="block text-xs font-bold text-slate-700 mb-1">
+                                毎月の支払日 <span class="text-red-500">*</span>
+                            </label>
+                            <select id="item-day" required
+                                class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-shadow">
+                                <!-- Options 1 to 31 generated by JS -->
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Category -->
+                    <div>
+                        <label for="item-category" class="block text-xs font-bold text-slate-700 mb-1">
+                            カテゴリ <span class="text-red-500">*</span>
+                        </label>
+                        <select id="item-category" required
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-shadow">
+                            <option value="住居費">住居費（家賃・管理費・駐車場など）</option>
+                            <option value="光熱費">光熱費（電気・ガス・水道）</option>
+                            <option value="通信費">通信費（スマホ・インターネット）</option>
+                            <option value="サブスク">サブスク（動画・音楽・クラウド）</option>
+                            <option value="保険">保険（生命保険・医療保険・火災保険）</option>
+                            <option value="その他">その他（ジム・習い事・税金積立など）</option>
+                        </select>
+                    </div>
+
+                    <!-- Memo -->
+                    <div>
+                        <label for="item-memo" class="block text-xs font-bold text-slate-700 mb-1">
+                            メモ <span class="text-slate-400 font-normal">(任意)</span>
+                        </label>
+                        <input type="text" id="item-memo" placeholder="引き落とし口座や契約プランなど"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-shadow">
+                    </div>
+
+                    <!-- Submit Button -->
+                    <button type="submit" id="submit-btn"
+                        class="w-full py-3 px-4 rounded-xl bg-primary-600 hover:bg-primary-700 text-white font-bold text-sm shadow-sm hover:shadow transition-all flex items-center justify-center gap-2 mt-2">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>リストに追加する</span>
+                    </button>
+                </form>
+            </div>
+
+            <!-- Expense List Section (8 cols on lg) -->
+            <div class="lg:col-span-8 flex flex-col gap-4">
+                
+                <!-- Filter & Sort Controls -->
+                <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <!-- Category Filter Pills -->
+                    <div class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 no-scrollbar" id="filter-buttons">
+                        <button onclick="setFilter('ALL')" data-filter="ALL" class="filter-btn active px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors bg-slate-800 text-white">
+                            すべて
+                        </button>
+                        <button onclick="setFilter('住居費')" data-filter="住居費" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors bg-slate-100 text-slate-600 hover:bg-slate-200">
+                            住居費
+                        </button>
+                        <button onclick="setFilter('光熱費')" data-filter="光熱費" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors bg-slate-100 text-slate-600 hover:bg-slate-200">
+                            光熱費
+                        </button>
+                        <button onclick="setFilter('通信費')" data-filter="通信費" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors bg-slate-100 text-slate-600 hover:bg-slate-200">
+                            通信費
+                        </button>
+                        <button onclick="setFilter('サブスク')" data-filter="サブスク" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors bg-slate-100 text-slate-600 hover:bg-slate-200">
+                            サブスク
+                        </button>
+                        <button onclick="setFilter('保険')" data-filter="保険" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors bg-slate-100 text-slate-600 hover:bg-slate-200">
+                            保険
+                        </button>
+                        <button onclick="setFilter('その他')" data-filter="その他" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors bg-slate-100 text-slate-600 hover:bg-slate-200">
+                            その他
+                        </button>
+                    </div>
+
+                    <!-- Sort Dropdown -->
+                    <div class="flex items-center gap-2 self-end sm:self-auto shrink-0">
+                        <label for="sort-select" class="text-xs text-slate-500 whitespace-nowrap">
+                            <i class="fa-solid fa-arrow-up-wide-short mr-1"></i>並び替え:
+                        </label>
+                        <select id="sort-select" onchange="setSort(this.value)"
+                            class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium bg-slate-50 text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary-500">
+                            <option value="day-asc">支払日が早い順</option>
+                            <option value="day-desc">支払日が遅い順</option>
+                            <option value="amount-desc">金額が高い順</option>
+                            <option value="amount-asc">金額が安い順</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Filtered Subtotal Banner (Shown when filtered) -->
+                <div id="filtered-summary" class="hidden bg-primary-50 border border-primary-100 rounded-xl px-4 py-2.5 flex items-center justify-between text-xs">
+                    <span class="font-medium text-primary-800">
+                        <i class="fa-solid fa-filter mr-1.5"></i>選択中カテゴリの小計 (<span id="filtered-count">0</span>件)
+                    </span>
+                    <span class="font-bold text-primary-900 text-sm" id="filtered-total">¥0</span>
+                </div>
+
+                <!-- Items Container -->
+                <div id="expense-list" class="space-y-3">
+                    <!-- Dynamically populated expense cards -->
+                </div>
+
+                <!-- Empty State for List -->
+                <div id="list-empty-state" class="hidden bg-white rounded-2xl p-10 border border-slate-200/80 text-center">
+                    <div class="w-16 h-16 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3 text-2xl">
+                        <i class="fa-regular fa-folder-open"></i>
+                    </div>
+                    <h3 class="text-base font-bold text-slate-800 mb-1">固定費が登録されていません</h3>
+                    <p class="text-xs text-slate-500 mb-5 max-w-sm mx-auto leading-relaxed">
+                        左のフォームから毎月の固定費を追加するか、サンプルデータを投入して使い勝手をお試しください。
+                    </p>
+                    <button onclick="loadSampleData()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-primary-50 text-primary-700 hover:bg-primary-100 transition-colors">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i>
+                        <span>サンプルデータを投入する</span>
+                    </button>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 mt-12 py-6">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-400">
+            <p>© 2026 固定費マネージャー (KoteiHi) - データはお使いのブラウザ内にのみ保存されます。</p>
+            <p>自動保存有効 <i class="fa-solid fa-circle-check text-emerald-500 ml-1"></i></p>
+        </div>
+    </footer>
+
+    <script>
+        // --- Configuration & Constants ---
+        const STORAGE_KEY = 'koteihi_manager_data_v1';
+        
+        const CATEGORIES = {
+            '住居費': { color: '#4f46e5', bg: 'bg-indigo-50', text: 'text-indigo-700', border: 'border-indigo-200', icon: 'fa-house' },
+            '光熱費': { color: '#f59e0b', bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200', icon: 'fa-bolt' },
+            '通信費': { color: '#0ea5e9', bg: 'bg-sky-50', text: 'text-sky-700', border: 'border-sky-200', icon: 'fa-wifi' },
+            'サブスク': { color: '#ec4899', bg: 'bg-pink-50', text: 'text-pink-700', border: 'border-pink-200', icon: 'fa-tv' },
+            '保険': { color: '#10b981', bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200', icon: 'fa-shield-halved' },
+            'その他': { color: '#64748b', bg: 'bg-slate-100', text: 'text-slate-700', border: 'border-slate-200', icon: 'fa-tag' }
+        };
+
+        // --- State ---
+        let expenses = [];
+        let currentFilter = 'ALL';
+        let currentSort = 'day-asc';
+        let expenseChart = null;
+        let confirmCallback = null;
+
+        // --- Initialization ---
+        document.addEventListener('DOMContentLoaded', () => {
+            populateDaySelect();
+            loadFromStorage();
+            initChart();
+            renderAll();
+
+            // Close dropdown when clicking outside
+            document.addEventListener('click', (e) => {
+                const menu = document.getElementById('data-menu');
+                const btn = document.getElementById('data-menu-btn');
+                if (!menu.classList.contains('hidden') && !menu.contains(e.target) && !btn.contains(e.target)) {
+                    menu.classList.add('hidden');
+                }
+            });
+
+            // Modal listeners
+            document.getElementById('confirm-cancel').addEventListener('click', closeConfirmModal);
+            document.getElementById('confirm-ok').addEventListener('click', () => {
+                if (confirmCallback) confirmCallback();
+                closeConfirmModal();
+            });
+        });
+
+        function populateDaySelect() {
+            const select = document.getElementById('item-day');
+            for (let i = 1; i <= 31; i++) {
+                const option = document.createElement('option');
+                option.value = i;
+                option.textContent = i === 31 ? '末日 (31日)' : `毎月 ${i} 日`;
+                if (i === 27) option.selected = true; // Common payment day in Japan
+                select.appendChild(option);
+            }
+        }
+
+        // --- Storage Operations ---
+        function loadFromStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    expenses = JSON.parse(raw);
+                }
+            } catch (e) {
+                console.error('Failed to load data from localStorage', e);
+                showToast('データの読み込みに失敗しました', 'error');
+            }
+        }
+
+        function saveToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(expenses));
+            } catch (e) {
+                console.error('Failed to save data to localStorage', e);
+                showToast('データの保存に失敗しました', 'error');
+            }
+        }
+
+        // --- CRUD Operations ---
+        function handleFormSubmit(e) {
+            e.preventDefault();
+            
+            const idInput = document.getElementById('edit-id').value;
+            const name = document.getElementById('item-name').value.trim();
+            const amount = parseInt(document.getElementById('item-amount').value, 10);
+            const day = parseInt(document.getElementById('item-day').value, 10);
+            const category = document.getElementById('item-category').value;
+            const memo = document.getElementById('item-memo').value.trim();
+
+            if (!name || isNaN(amount) || amount <= 0) {
+                showToast('項目名と正しい金額を入力してください', 'error');
+                return;
+            }
+
+            if (idInput) {
+                // Update existing
+                const index = expenses.findIndex(item => item.id === idInput);
+                if (index !== -1) {
+                    expenses[index] = { ...expenses[index], name, amount, day, category, memo };
+                    showToast(`「${name}」を更新しました`, 'success');
+                }
+            } else {
+                // Create new
+                const newItem = {
+                    id: 'exp_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+                    name,
+                    amount,
+                    day,
+                    category,
+                    memo
+                };
+                expenses.push(newItem);
+                showToast(`「${name}」を追加しました`, 'success');
+            }
+
+            saveToStorage();
+            resetForm();
+            renderAll();
+        }
+
+        function editExpense(id) {
+            const item = expenses.find(e => e.id === id);
+            if (!item) return;
+
+            document.getElementById('edit-id').value = item.id;
+            document.getElementById('item-name').value = item.name;
+            document.getElementById('item-amount').value = item.amount;
+            document.getElementById('item-day').value = item.day;
+            document.getElementById('item-category').value = item.category;
+            document.getElementById('item-memo').value = item.memo || '';
+
+            // Update UI to Edit Mode
+            document.getElementById('form-title').innerHTML = '<i class="fa-solid fa-pen-to-square text-amber-500"></i><span>固定費を編集</span>';
+            document.getElementById('cancel-edit-btn').classList.remove('hidden');
+            const submitBtn = document.getElementById('submit-btn');
+            submitBtn.innerHTML = '<i class="fa-solid fa-check"></i><span>変更を保存する</span>';
+            submitBtn.classList.remove('bg-primary-600', 'hover:bg-primary-700');
+            submitBtn.classList.add('bg-amber-600', 'hover:bg-amber-700');
+
+            // Scroll to form on mobile
+            if (window.innerWidth < 1024) {
+                document.getElementById('expense-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
+
+        function deleteExpense(id) {
+            const item = expenses.find(e => e.id === id);
+            if (!item) return;
+
+            openConfirmModal(
+                '固定費の削除',
+                `「${item.name}」（¥${item.amount.toLocaleString()}）を削除してもよろしいですか？`,
+                () => {
+                    expenses = expenses.filter(e => e.id !== id);
+                    if (document.getElementById('edit-id').value === id) {
+                        resetForm();
+                    }
+                    saveToStorage();
+                    renderAll();
+                    showToast(`「${item.name}」を削除しました`, 'info');
+                }
+            );
+        }
+
+        function resetForm() {
+            document.getElementById('expense-form').reset();
+            document.getElementById('edit-id').value = '';
+            document.getElementById('item-day').value = 27;
+
+            document.getElementById('form-title').innerHTML = '<i class="fa-solid fa-circle-plus text-primary-600"></i><span>固定費を登録</span>';
+            document.getElementById('cancel-edit-btn').classList.add('hidden');
+            const submitBtn = document.getElementById('submit-btn');
+            submitBtn.innerHTML = '<i class="fa-solid fa-plus"></i><span>リストに追加する</span>';
+            submitBtn.classList.remove('bg-amber-600', 'hover:bg-amber-700');
+            submitBtn.classList.add('bg-primary-600', 'hover:bg-primary-700');
+        }
+
+        // --- Filtering & Sorting ---
+        function setFilter(category) {
+            currentFilter = category;
+            
+            // Update active button styling
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                if (btn.dataset.filter === category) {
+                    btn.className = 'filter-btn active px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors bg-slate-800 text-white';
+                } else {
+                    btn.className = 'filter-btn px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors bg-slate-100 text-slate-600 hover:bg-slate-200';
+                }
+            });
+
+            renderList();
+        }
+
+        function setSort(sortValue) {
+            currentSort = sortValue;
+            renderList();
+        }
+
+        // --- Rendering ---
+        function renderAll() {
+            renderSummary();
+            renderCategoryBars();
+            updateChart();
+            renderList();
+        }
+
+        function renderSummary() {
+            const monthlyTotal = expenses.reduce((sum, item) => sum + item.amount, 0);
+            const yearlyTotal = monthlyTotal * 12;
+            const dailyAvg = Math.round(yearlyTotal / 365);
+
+            document.getElementById('monthly-total').textContent = `¥${monthlyTotal.toLocaleString()}`;
+            document.getElementById('yearly-total').textContent = `¥${yearlyTotal.toLocaleString()}`;
+            document.getElementById('daily-average').textContent = `¥${dailyAvg.toLocaleString()}`;
+            document.getElementById('item-count').textContent = expenses.length;
+        }
+
+        function renderCategoryBars() {
+            const container = document.getElementById('category-bars-container');
+            const total = expenses.reduce((sum, item) => sum + item.amount, 0);
+
+            if (total === 0) {
+                container.innerHTML = '<p class="text-xs text-slate-400 text-center py-6">固定費を登録するとカテゴリ別の割合が表示されます</p>';
+                return;
+            }
+
+            // Aggregate by category
+            const categoryTotals = {};
+            Object.keys(CATEGORIES).forEach(cat => categoryTotals[cat] = 0);
+            expenses.forEach(item => {
+                if (categoryTotals[item.category] !== undefined) {
+                    categoryTotals[item.category] += item.amount;
+                } else {
+                    categoryTotals['その他'] += item.amount;
+                }
+            });
+
+            // Sort categories by amount descending
+            const sortedCats = Object.entries(categoryTotals)
+                .filter(([_, amount]) => amount > 0)
+                .sort((a, b) => b[1] - a[1]);
+
+            container.innerHTML = sortedCats.map(([cat, amount]) => {
+                const percent = ((amount / total) * 100).toFixed(1);
+                const meta = CATEGORIES[cat] || CATEGORIES['その他'];
+                return `
+                    <div>
+                        <div class="flex items-center justify-between text-xs mb-1">
+                            <div class="flex items-center gap-2 font-bold text-slate-700">
+                                <span class="w-2.5 h-2.5 rounded-full inline-block" style="background-color: ${meta.color}"></span>
+                                <span>${cat}</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="font-bold text-slate-900">¥${amount.toLocaleString()}</span>
+                                <span class="text-slate-400 w-11 text-right">(${percent}%)</span>
+                            </div>
+                        </div>
+                        <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                            <div class="h-2 rounded-full transition-all duration-500" style="width: ${percent}%; background-color: ${meta.color}"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderList() {
+            const listContainer = document.getElementById('expense-list');
+            const emptyState = document.getElementById('list-empty-state');
+            const filteredSummary = document.getElementById('filtered-summary');
+
+            // 1. Filter
+            let filtered = expenses;
+            if (currentFilter !== 'ALL') {
+                filtered = expenses.filter(item => item.category === currentFilter);
+                filteredSummary.classList.remove('hidden');
+                const subTotal = filtered.reduce((sum, item) => sum + item.amount, 0);
+                document.getElementById('filtered-count').textContent = filtered.length;
+                document.getElementById('filtered-total').textContent = `¥${subTotal.toLocaleString()}`;
+            } else {
+                filteredSummary.classList.add('hidden');
+            }
+
+            // 2. Sort
+            const sorted = [...filtered].sort((a, b) => {
+                switch (currentSort) {
+                    case 'day-asc': return a.day - b.day;
+                    case 'day-desc': return b.day - a.day;
+                    case 'amount-desc': return b.amount - a.amount;
+                    case 'amount-asc': return a.amount - b.amount;
+                    default: return 0;
+                }
+            });
+
+            // 3. Render
+            if (expenses.length === 0) {
+                listContainer.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            } else {
+                emptyState.classList.add('hidden');
+            }
+
+            if (sorted.length === 0) {
+                listContainer.innerHTML = `
+                    <div class="bg-white rounded-2xl p-8 border border-slate-200/80 text-center text-slate-400 text-xs">
+                        このカテゴリに登録されている固定費はありません。
+                    </div>
+                `;
+                return;
+            }
+
+            listContainer.innerHTML = sorted.map(item => {
+                const meta = CATEGORIES[item.category] || CATEGORIES['その他'];
+                const dayLabel = item.day === 31 ? '末日' : `${item.day}日`;
+                return `
+                    <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm hover:border-slate-300 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 group">
+                        <div class="flex items-start sm:items-center gap-3.5">
+                            <!-- Category Icon -->
+                            <div class="w-11 h-11 rounded-xl ${meta.bg} ${meta.text} flex items-center justify-center shrink-0 text-base">
+                                <i class="fa-solid ${meta.icon}"></i>
+                            </div>
+                            
+                            <!-- Details -->
+                            <div>
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${meta.bg} ${meta.text} border ${meta.border}">
+                                        ${item.category}
+                                    </span>
+                                    <span class="text-xs font-medium text-slate-500 flex items-center gap-1">
+                                        <i class="fa-regular fa-calendar text-[11px]"></i>毎月${dayLabel}払
+                                    </span>
+                                </div>
+                                <h3 class="text-base font-bold text-slate-900 mt-1">${escapeHTML(item.name)}</h3>
+                                ${item.memo ? `<p class="text-xs text-slate-500 mt-0.5 flex items-center gap-1"><i class="fa-regular fa-note-sticky text-[11px]"></i>${escapeHTML(item.memo)}</p>` : ''}
+                            </div>
+                        </div>
+
+                        <!-- Amount & Actions -->
+                        <div class="flex items-center justify-between sm:justify-end gap-4 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                            <div class="text-left sm:text-right">
+                                <div class="text-lg font-bold text-slate-900">¥${item.amount.toLocaleString()}</div>
+                                <div class="text-[11px] text-slate-400">年間 ¥${(item.amount * 12).toLocaleString()}</div>
+                            </div>
+                            
+                            <div class="flex items-center gap-1">
+                                <button onclick="editExpense('${item.id}')" class="p-2 rounded-lg text-slate-400 hover:text-primary-600 hover:bg-primary-50 transition-colors" title="編集">
+                                    <i class="fa-solid fa-pen text-sm"></i>
+                                </button>
+                                <button onclick="deleteExpense('${item.id}')" class="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors" title="削除">
+                                    <i class="fa-solid fa-trash text-sm"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // --- Chart.js Setup ---
+        function initChart() {
+            const ctx = document.getElementById('expense-chart').getContext('2d');
+            expenseChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(CATEGORIES),
+                    datasets: [{
+                        data: [0, 0, 0, 0, 0, 0],
+                        backgroundColor: Object.values(CATEGORIES).map(c => c.color),
+                        borderWidth: 2,
+                        borderColor: '#ffffff',
+                        hoverOffset: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '65%',
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                usePointStyle: true,
+                                pointStyle: 'circle',
+                                padding: 15,
+                                font: {
+                                    family: '"Noto Sans JP", sans-serif',
+                                    size: 11
+                                }
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                            padding: 10,
+                            cornerRadius: 8,
+                            callbacks: {
+                                label: function(context) {
+                                    const val = context.raw;
+                                    const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                    const pct = total > 0 ? ((val / total) * 100).toFixed(1) : 0;
+                                    return ` ${context.label}: ¥${val.toLocaleString()} (${pct}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateChart() {
+            if (!expenseChart) return;
+            const emptyState = document.getElementById('chart-empty-state');
+            const total = expenses.reduce((sum, item) => sum + item.amount, 0);
+
+            if (total === 0) {
+                emptyState.classList.remove('hidden');
+                expenseChart.data.datasets[0].data = [0, 0, 0, 0, 0, 0];
+                expenseChart.update();
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            const categoryKeys = Object.keys(CATEGORIES);
+            const data = categoryKeys.map(cat => {
+                return expenses
+                    .filter(item => item.category === cat)
+                    .reduce((sum, item) => sum + item.amount, 0);
+            });
+
+            expenseChart.data.datasets[0].data = data;
+            expenseChart.update();
+        }
+
+        // --- Data Management Features (Sample, CSV, Reset) ---
+        function loadSampleData() {
+            const samples = [
+                { id: 'sample_1', name: '家賃・共益費', amount: 85000, day: 27, category: '住居費', memo: 'メイン口座から自動引き落とし' },
+                { id: 'sample_2', name: '電気代（東京電力）', amount: 6800, day: 15, category: '光熱費', memo: 'クレジットカード払い' },
+                { id: 'sample_3', name: '都市ガス・水道代', amount: 5400, day: 20, category: '光熱費', memo: '水道は2ヶ月に1回の平均額' },
+                { id: 'sample_4', name: '光回線インターネット', amount: 4950, day: 26, category: '通信費', memo: '戸建てプラン' },
+                { id: 'sample_5', name: '格安SIM（スマホ）', amount: 2980, day: 10, category: '通信費', memo: '20GBプラン' },
+                { id: 'sample_6', name: 'Netflix スタンダード', amount: 1490, day: 5, category: 'サブスク', memo: '動画配信' },
+                { id: 'sample_7', name: 'Spotify Premium', amount: 980, day: 12, category: 'サブスク', memo: '音楽サブスク' },
+                { id: 'sample_8', name: '医療・生命保険', amount: 4500, day: 27, category: '保険', memo: '掛け捨てプラン' }
+            ];
+
+            if (expenses.length > 0) {
+                openConfirmModal(
+                    'サンプルデータの追加',
+                    '現在登録されているデータに、サンプルデータ（8件）を追加しますか？',
+                    () => {
+                        const timestamp = Date.now();
+                        const newSamples = samples.map((s, idx) => ({ ...s, id: `sample_${timestamp}_${idx}` }));
+                        expenses = [...expenses, ...newSamples];
+                        saveToStorage();
+                        renderAll();
+                        showToast('サンプルデータを追加しました', 'success');
+                    }
+                );
+            } else {
+                expenses = samples;
+                saveToStorage();
+                renderAll();
+                showToast('サンプルデータを投入しました', 'success');
+            }
+        }
+
+        function exportCSV() {
+            if (expenses.length === 0) {
+                showToast('エクスポートするデータがありません', 'error');
+                return;
+            }
+
+            // BOM for Excel compatibility in Japanese
+            const bom = new Uint8Array([0xEF, 0xBB, 0xBF]);
+            const headers = ['項目名', '金額', '支払日', 'カテゴリ', 'メモ'];
+            const rows = expenses.map(item => [
+                `"${(item.name || '').replace(/"/g, '""')}"`,
+                item.amount,
+                item.day,
+                `"${(item.category || '').replace(/"/g, '""')}"`,
+                `"${(item.memo || '').replace(/"/g, '""')}"`
+            ]);
+
+            const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\r\n');
+            const blob = new Blob([bom, csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            
+            const link = document.createElement('a');
+            const dateStr = new Date().toISOString().slice(0, 10);
+            link.setAttribute('href', url);
+            link.setAttribute('download', `固定費一覧_${dateStr}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            showToast('CSVファイルをダウンロードしました', 'success');
+        }
+
+        function importCSV(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const text = e.target.result;
+                    const lines = text.split(/\r?\n/).filter(line => line.trim() !== '');
+                    if (lines.length <= 1) {
+                        throw new Error('データ行が見つかりません');
+                    }
+
+                    const importedItems = [];
+                    // Skip header row (index 0)
+                    for (let i = 1; i < lines.length; i++) {
+                        // Parse CSV row handling quotes
+                        const cols = parseCSVRow(lines[i]);
+                        if (cols.length >= 4) {
+                            const name = cols[0].trim();
+                            const amount = parseInt(cols[1].replace(/[^0-9]/g, ''), 10);
+                            let day = parseInt(cols[2].replace(/[^0-9]/g, ''), 10);
+                            const category = CATEGORIES[cols[3].trim()] ? cols[3].trim() : 'その他';
+                            const memo = cols[4] ? cols[4].trim() : '';
+
+                            if (isNaN(day) || day < 1 || day > 31) day = 27;
+
+                            if (name && !isNaN(amount) && amount > 0) {
+                                importedItems.push({
+                                    id: `imp_${Date.now()}_${i}`,
+                                    name,
+                                    amount,
+                                    day,
+                                    category,
+                                    memo
+                                });
+                            }
+                        }
+                    }
+
+                    if (importedItems.length === 0) {
+                        showToast('有効なデータが見つかりませんでした', 'error');
+                        return;
+                    }
+
+                    expenses = [...expenses, ...importedItems];
+                    saveToStorage();
+                    renderAll();
+                    showToast(`${importedItems.length}件のデータをインポートしました`, 'success');
+                } catch (err) {
+                    console.error(err);
+                    showToast('CSVの読み込みに失敗しました。形式を確認してください', 'error');
+                } finally {
+                    event.target.value = ''; // Reset input
+                }
+            };
+            reader.readAsText(file, 'UTF-8');
+        }
+
+        function parseCSVRow(row) {
+            const result = [];
+            let current = '';
+            let inQuotes = false;
+            for (let i = 0; i < row.length; i++) {
+                const char = row[i];
+                if (inQuotes) {
+                    if (char === '"' && row[i + 1] === '"') {
+                        current += '"';
+                        i++;
+                    } else if (char === '"') {
+                        inQuotes = false;
+                    } else {
+                        current += char;
+                    }
+                } else {
+                    if (char === '"') {
+                        inQuotes = true;
+                    } else if (char === ',') {
+                        result.push(current);
+                        current = '';
+                    } else {
+                        current += char;
+                    }
+                }
+            }
+            result.push(current);
+            return result;
+        }
+
+        function confirmResetAll() {
+            if (expenses.length === 0) {
+                showToast('リセットするデータがありません', 'info');
+                return;
+            }
+            openConfirmModal(
+                '全データのリセット',
+                '登録されているすべての固定費データを削除します。この操作は取り消せません。よろしいですか？',
+                () => {
+                    expenses = [];
+                    saveToStorage();
+                    resetForm();
+                    renderAll();
+                    showToast('すべてのデータをリセットしました', 'info');
+                }
+            );
+        }
+
+        // --- UI Helpers ---
+        function toggleDataMenu() {
+            const menu = document.getElementById('data-menu');
+            menu.classList.toggle('hidden');
+        }
+
+        function openConfirmModal(title, message, onConfirm) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            confirmCallback = onConfirm;
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeConfirmModal() {
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            confirmCallback = null;
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const styles = {
+                success: 'bg-slate-900 text-white border-slate-800',
+                error: 'bg-red-600 text-white border-red-700',
+                info: 'bg-slate-800 text-white border-slate-700'
+            };
+            const icons = {
+                success: '<i class="fa-solid fa-circle-check text-emerald-400"></i>',
+                error: '<i class="fa-solid fa-circle-exclamation text-red-200"></i>',
+                info: '<i class="fa-solid fa-circle-info text-sky-400"></i>'
+            };
+
+            toast.className = `${styles[type]} border px-4 py-3 rounded-xl shadow-lg text-xs font-medium flex items-center gap-2.5 transform transition-all duration-300 translate-y-2 opacity-0 pointer-events-auto`;
+            toast.innerHTML = `${icons[type]}<span>${escapeHTML(message)}</span>`;
+            
+            container.appendChild(toast);
+
+            // Animate in
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            // Remove after 3 seconds
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        function escapeHTML(str) {
+            if (!str) return '';
+            return str.replace(/[&<>"']/g, function(m) {
+                return {
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    '"': '&quot;',
+                    "'": '&#39;'
+                }[m];
+            });
+        }
+    </script>
+</body>
+</html>
